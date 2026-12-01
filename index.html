@@ -313,6 +313,9 @@
           <button data-nav="series" onclick="navigateTo('series')" class="nav-btn relative py-2 md:py-6 font-mono text-[11px] tracking-[0.22em] uppercase hydraulic-transition">
             SERIES
           </button>
+          <button data-nav="write" onclick="navigateTo('write')" class="nav-btn relative py-2 md:py-6 font-mono text-[11px] tracking-[0.22em] uppercase hydraulic-transition">
+            WRITE
+          </button>
         </nav>
 
         <!-- 건축 도면 그리드 토글 스위치 -->
@@ -867,29 +870,58 @@
       },
     ];
 
-    // localStorage에서 저장된 작품 목록 로드 및 초기 샘플 아트워크 플레이트 합성
+    function escapeHtml(value) {
+      return String(value ?? '').replace(/[&<>"']/g, character => ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;'
+      })[character]);
+    }
+
+    function jsStringAttribute(value) {
+      return escapeHtml(JSON.stringify(String(value)));
+    }
+
+    function escapeQuoteText(value) {
+      return escapeHtml(value).replace(/&lt;br\s*\/?&gt;/gi, '<br>');
+    }
+
+    let storageNotice = '';
+
+    // Load browser-local posts and fall back to the bundled archive when unavailable.
     function loadWorksFromStorage() {
-      let works = null;
+      let saved;
       try {
-        const saved = localStorage.getItem(STORAGE_KEY);
-        if (saved) {
-          works = JSON.parse(saved);
-        }
-      } catch (_) {}
+        saved = localStorage.getItem(STORAGE_KEY);
+      } catch (error) {
+        storageNotice = '브라우저 저장소를 읽을 수 없습니다. 저장된 작품 대신 기본 작품을 표시합니다.';
+        return JSON.parse(JSON.stringify(INITIAL_WORKS_DATA));
+      }
+
+      if (!saved) {
+        return JSON.parse(JSON.stringify(INITIAL_WORKS_DATA));
+      }
+
+      let works;
+      try {
+        works = JSON.parse(saved);
+      } catch (error) {
+        storageNotice = '저장된 작품 데이터를 읽을 수 없습니다. 기본 작품을 표시합니다.';
+        return JSON.parse(JSON.stringify(INITIAL_WORKS_DATA));
+      }
 
       if (!Array.isArray(works) || works.length === 0) {
-        works = JSON.parse(JSON.stringify(INITIAL_WORKS_DATA));
+        storageNotice = '저장된 작품 데이터 형식이 올바르지 않습니다. 기본 작품을 표시합니다.';
+        return JSON.parse(JSON.stringify(INITIAL_WORKS_DATA));
       }
 
       return works;
     }
 
     function saveWorksToStorage(works) {
-      try {
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(works));
-      } catch (_) {
-        // 용량 초과 시 데이터 URL 일부 압축 저장 대비
-      }
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(works));
     }
 
     let WORKS_DATA = loadWorksFromStorage();
@@ -1138,8 +1170,15 @@
         content: structuredContent
       };
 
-      WORKS_DATA.unshift(newWork);
-      saveWorksToStorage(WORKS_DATA);
+      const updatedWorks = [newWork, ...WORKS_DATA];
+      try {
+        saveWorksToStorage(updatedWorks);
+      } catch (error) {
+        state.draft.statusNotice = `이 브라우저에 저장하지 못했습니다: ${error.message}`;
+        render();
+        return;
+      }
+      WORKS_DATA = updatedWorks;
 
       // 초안 초기화 후 방금 게시한 글의 갤러리 뷰로 이동
       state.draft = {
@@ -1327,35 +1366,35 @@
                 const accent = getCategoryAccent(work.category);
                 return `
                   <article
-                    onclick="openPost('${work.id}')"
+                    onclick="openPost(${jsStringAttribute(work.id)})"
                     style="--accent-color: ${accent.hex};"
                     class="gallery-vitrine group cursor-pointer px-6 md:px-14 py-12 md:py-14 relative overflow-hidden"
                   >
                     <div class="relative z-10">
                       <div class="flex flex-wrap items-center justify-between gap-2 mb-5">
                         <div class="flex items-center space-x-3.5 font-mono text-[10px] tracking-[0.2em]">
-                          <span class="px-2.5 py-0.5 border font-medium bg-canvas/80 ${accent.badgeClass}">${work.category}</span>
-                          <span class="text-bronze uppercase">${work.categoryEn}</span>
+                          <span class="px-2.5 py-0.5 border font-medium bg-canvas/80 ${accent.badgeClass}">${escapeHtml(work.category)}</span>
+                          <span class="text-bronze uppercase">${escapeHtml(work.categoryEn)}</span>
                           <span class="text-mullionStrong">/</span>
-                          <span class="text-muted">${work.date}</span>
+                          <span class="text-muted">${escapeHtml(work.date)}</span>
                         </div>
                         <span class="font-mono text-[10px] tracking-[0.22em] text-bronze group-hover:${accent.textClass} hydraulic-transition">
-                          FOLIO ${work.roman} &nbsp;→
+                          FOLIO ${escapeHtml(work.roman)} &nbsp;→
                         </span>
                       </div>
 
                       <h2 class="vitrine-title font-display text-2xl sm:text-3xl md:text-[32px] font-normal tracking-tight text-ink leading-[1.3]">
-                        ${work.title}
+                        ${escapeHtml(work.title)}
                       </h2>
 
                       <p class="mt-4 text-sm md:text-[15px] text-muted font-light leading-[1.9] max-w-2xl whitespace-pre-line">
-                        ${work.excerpt}
+                        ${escapeHtml(work.excerpt)}
                       </p>
 
                       <div class="mt-6 flex flex-wrap items-center justify-between gap-4">
                         <div class="flex flex-wrap items-center gap-4">
                           ${work.tags.map(tag => `
-                            <span class="font-mono text-[10px] tracking-[0.15em] text-bronze">#${tag}</span>
+                            <span class="font-mono text-[10px] tracking-[0.15em] text-bronze">#${escapeHtml(tag)}</span>
                           `).join('')}
                         </div>
                       </div>
@@ -1455,7 +1494,7 @@
               const accent = getCategoryAccent(work.category);
               return `
                 <article
-                  onclick="openPost('${work.id}')"
+                  onclick="openPost(${jsStringAttribute(work.id)})"
                   style="--accent-color: ${accent.hex};"
                   class="gallery-vitrine group cursor-pointer p-8 md:p-11 border-b border-mullion md:odd:border-r lg:odd:border-r-0 lg:[&:not(:nth-child(3n))]:border-r flex flex-col justify-between min-h-[380px] relative overflow-hidden"
                 >
@@ -1464,26 +1503,26 @@
                     <div class="flex items-center justify-between font-mono text-[10px] tracking-[0.2em] pb-4 mb-7 border-b border-mullion">
                       <span class="flex items-center space-x-2.5 font-medium ${accent.textClass}">
                         <span class="w-1.5 h-1.5 ${accent.swatchClass} inline-block"></span>
-                        <span>${work.roman} &nbsp;/&nbsp; ${work.category}</span>
+                        <span>${escapeHtml(work.roman)} &nbsp;/&nbsp; ${escapeHtml(work.category)}</span>
                       </span>
-                      <span class="text-bronze">${work.date}</span>
+                      <span class="text-bronze">${escapeHtml(work.date)}</span>
                     </div>
 
                     <!-- 제목 -->
                     <h2 class="vitrine-title font-display text-2xl font-normal tracking-tight text-ink leading-[1.35] mb-5">
-                      ${work.title}
+                      ${escapeHtml(work.title)}
                     </h2>
 
                     <!-- 발췌문 -->
                     <p class="text-sm text-muted font-light leading-[1.85] line-clamp-3 whitespace-pre-line">
-                      ${work.excerpt}
+                      ${escapeHtml(work.excerpt)}
                     </p>
                   </div>
 
                   <!-- 모듈 하단 태그 & 진입 화살표 -->
                   <div class="relative z-10 pt-6 mt-10 border-t border-mullion flex items-center justify-between">
                     <div class="flex flex-wrap gap-2.5">
-                      ${work.tags.map(t => `<span class="font-mono text-[10px] tracking-[0.14em] text-bronze">#${t}</span>`).join('')}
+                      ${work.tags.map(t => `<span class="font-mono text-[10px] tracking-[0.14em] text-bronze">#${escapeHtml(t)}</span>`).join('')}
                     </div>
                     <span class="font-mono text-xs ${accent.textClass} group-hover:translate-x-1.5 hydraulic-transition">→</span>
                   </div>
@@ -1519,20 +1558,20 @@
         bodyHtml = `
           <div class="bg-vitrine/90 backdrop-blur-md border border-mullion border-l-2 border-l-crimson p-8 sm:p-12 md:p-14">
             <div class="font-mono text-[9px] tracking-[0.25em] text-crimson uppercase mb-8">
-              POETRY PLATE · ${work.roman}
+              POETRY PLATE · ${escapeHtml(work.roman)}
             </div>
-            <div class="typo-poetry text-base md:text-[17.5px]">${work.content}</div>
+            <div class="typo-poetry text-base md:text-[17.5px]">${escapeHtml(work.content)}</div>
           </div>
         `;
       } else if (work.category === '사유') {
         bodyHtml = `<div class="typo-thought text-base md:text-[17px] bg-canvas/85 backdrop-blur-sm p-6 sm:p-10 border border-mullion">${work.content.map(block => {
-          if (block.type === 'h3') return `<h3>${block.text}</h3>`;
-          return `<p>${block.text}</p>`;
+          if (block.type === 'h3') return `<h3>${escapeHtml(block.text)}</h3>`;
+          return `<p>${escapeHtml(block.text)}</p>`;
         }).join('')}</div>`;
       } else if (work.category === '비평') {
         bodyHtml = `<div class="typo-criticism text-base md:text-[16.5px] bg-canvas/85 backdrop-blur-sm p-6 sm:p-10 border border-mullion">${work.content.map(block => {
-          if (block.type === 'quote') return `<blockquote>${block.text}</blockquote>`;
-          return `<p>${block.text}</p>`;
+          if (block.type === 'quote') return `<blockquote>${escapeQuoteText(block.text)}</blockquote>`;
+          return `<p>${escapeHtml(block.text)}</p>`;
         }).join('')}</div>`;
       }
 
@@ -1545,7 +1584,7 @@
                 <span>←</span>
                 <span>RETURN TO ARCHIVE</span>
               </button>
-              <span class="font-mono text-[9px] tracking-[0.18em] text-bronze hidden sm:inline">FOLIO ${work.roman}</span>
+              <span class="font-mono text-[9px] tracking-[0.18em] text-bronze hidden sm:inline">FOLIO ${escapeHtml(work.roman)}</span>
             </div>
             <div class="w-full lg:w-[65%] px-6 md:px-14 py-3 flex flex-wrap items-center justify-between gap-3 font-mono text-[10px] tracking-[0.18em]">
               <div class="flex items-center space-x-2">
@@ -1563,7 +1602,7 @@
                   원화 감상
                 </button>
               </div>
-              <span class="text-bronze">READING TIME ${work.readingTime}</span>
+              <span class="text-bronze">READING TIME ${escapeHtml(work.readingTime)}</span>
             </div>
           </div>
 
@@ -1579,19 +1618,19 @@
                   <dl class="border-t border-mullion font-mono text-[11px]">
                     <div class="py-3.5 border-b border-mullion flex justify-between">
                       <dt class="text-bronze tracking-[0.16em]">FOLIO</dt>
-                      <dd class="text-ink font-medium">${work.no} (${work.roman})</dd>
+                      <dd class="text-ink font-medium">${escapeHtml(work.no)} (${escapeHtml(work.roman)})</dd>
                     </div>
                     <div class="py-3.5 border-b border-mullion flex justify-between">
                       <dt class="text-bronze tracking-[0.16em]">GENRE</dt>
-                      <dd class="${accent.textClass} font-medium">${work.category} · ${work.categoryEn}</dd>
+                      <dd class="${accent.textClass} font-medium">${escapeHtml(work.category)} · ${escapeHtml(work.categoryEn)}</dd>
                     </div>
                     <div class="py-3.5 border-b border-mullion flex justify-between">
                       <dt class="text-bronze tracking-[0.16em]">DATE</dt>
-                      <dd class="text-ink">${work.date}</dd>
+                      <dd class="text-ink">${escapeHtml(work.date)}</dd>
                     </div>
                     <div class="py-3.5 border-b border-mullion flex justify-between items-start gap-4">
                       <dt class="text-bronze tracking-[0.16em] shrink-0">KEYWORDS</dt>
-                      <dd class="text-ink text-right">${work.tags.map(t => `#${t}`).join(' ')}</dd>
+                      <dd class="text-ink text-right">${work.tags.map(t => `#${escapeHtml(t)}`).join(' ')}</dd>
                     </div>
                   </dl>
                 </div>
@@ -1615,11 +1654,11 @@
                 <header class="pb-10 mb-12 border-b border-mullion">
                   <div class="font-mono text-[10px] tracking-[0.22em] mb-4 flex items-center space-x-2.5">
                     <span class="w-2 h-2 ${accent.swatchClass} inline-block"></span>
-                    <span class="${accent.textClass} font-medium">${work.category}</span>
-                    <span class="text-bronze">&nbsp;·&nbsp; ${work.date}</span>
+                    <span class="${accent.textClass} font-medium">${escapeHtml(work.category)}</span>
+                    <span class="text-bronze">&nbsp;·&nbsp; ${escapeHtml(work.date)}</span>
                   </div>
                   <h1 class="font-display text-3xl sm:text-4xl md:text-[42px] font-normal tracking-tight text-ink leading-[1.25]">
-                    ${work.title}
+                    ${escapeHtml(work.title)}
                   </h1>
 
                   ${work.category === '비평' && work.targetWork ? `
@@ -1631,15 +1670,15 @@
                       <div class="divide-y divide-mullion">
                         <div class="px-4 py-2.5 flex flex-col sm:flex-row sm:justify-between gap-1">
                           <span class="text-bronze">SUBJECT</span>
-                          <span class="text-ink font-sans font-normal">${work.targetWork}</span>
+                          <span class="text-ink font-sans font-normal">${escapeHtml(work.targetWork)}</span>
                         </div>
                         <div class="px-4 py-2.5 flex flex-col sm:flex-row sm:justify-between gap-1">
                           <span class="text-bronze">AUTHOR</span>
-                          <span class="text-ink">${work.targetAuthor || '—'}</span>
+                          <span class="text-ink">${escapeHtml(work.targetAuthor || '—')}</span>
                         </div>
                         <div class="px-4 py-2.5 flex flex-col sm:flex-row sm:justify-between gap-1">
                           <span class="text-bronze">EDITION</span>
-                          <span class="text-ink">${work.targetEdition || '—'}</span>
+                          <span class="text-ink">${escapeHtml(work.targetEdition || '—')}</span>
                         </div>
                       </div>
                     </div>
@@ -1655,7 +1694,7 @@
                 ${work.metaNote ? `
                   <div class="mt-20 pt-6 border-t border-mullion flex items-start space-x-3 text-xs text-muted bg-canvas/80 px-4 py-3">
                     <span class="font-mono text-[10px] tracking-[0.2em] ${accent.textClass} uppercase shrink-0">COLOPHON /</span>
-                    <span class="font-light leading-relaxed">${work.metaNote}</span>
+                    <span class="font-light leading-relaxed">${escapeHtml(work.metaNote)}</span>
                   </div>
                 ` : ''}
               </div>
@@ -1666,9 +1705,9 @@
           <div class="w-full grid grid-cols-1 md:grid-cols-2 border-t border-mullion bg-vitrine z-10">
             <div class="border-b md:border-b-0 md:border-r border-mullion">
               ${prevWork ? `
-                <button onclick="openPost('${prevWork.id}')" class="w-full h-full px-6 md:px-14 py-8 text-left hover:bg-panel hydraulic-transition group">
-                  <div class="font-mono text-[9px] tracking-[0.22em] text-bronze mb-2">← PREVIOUS FOLIO / ${prevWork.category}</div>
-                  <div class="font-display text-lg md:text-xl text-ink group-hover:translate-x-1 hydraulic-transition">${prevWork.title}</div>
+                <button onclick="openPost(${jsStringAttribute(prevWork.id)})" class="w-full h-full px-6 md:px-14 py-8 text-left hover:bg-panel hydraulic-transition group">
+                  <div class="font-mono text-[9px] tracking-[0.22em] text-bronze mb-2">← PREVIOUS FOLIO / ${escapeHtml(prevWork.category)}</div>
+                  <div class="font-display text-lg md:text-xl text-ink group-hover:translate-x-1 hydraulic-transition">${escapeHtml(prevWork.title)}</div>
                 </button>
               ` : `
                 <div class="px-6 md:px-14 py-8 font-mono text-[10px] tracking-[0.2em] text-bronze">FIRST ARCHIVED FOLIO</div>
@@ -1676,9 +1715,9 @@
             </div>
             <div>
               ${nextWork ? `
-                <button onclick="openPost('${nextWork.id}')" class="w-full h-full px-6 md:px-14 py-8 text-left md:text-right hover:bg-panel hydraulic-transition group">
-                  <div class="font-mono text-[9px] tracking-[0.22em] text-bronze mb-2">NEXT FOLIO / ${nextWork.category} →</div>
-                  <div class="font-display text-lg md:text-xl text-ink group-hover:-translate-x-1 hydraulic-transition">${nextWork.title}</div>
+                <button onclick="openPost(${jsStringAttribute(nextWork.id)})" class="w-full h-full px-6 md:px-14 py-8 text-left md:text-right hover:bg-panel hydraulic-transition group">
+                  <div class="font-mono text-[9px] tracking-[0.22em] text-bronze mb-2">NEXT FOLIO / ${escapeHtml(nextWork.category)} →</div>
+                  <div class="font-display text-lg md:text-xl text-ink group-hover:-translate-x-1 hydraulic-transition">${escapeHtml(nextWork.title)}</div>
                 </button>
               ` : `
                 <div class="px-6 md:px-14 py-8 md:text-right font-mono text-[10px] tracking-[0.2em] text-bronze">LATEST ARCHIVED FOLIO</div>
@@ -1758,7 +1797,7 @@
                   class="w-full bg-obsidianSoft border border-white/20 px-3.5 py-2.5 text-xs text-canvas focus:outline-none focus:border-bronze"
                 >
                   ${SERIES_DATA.map(s => `
-                    <option value="${s.id}" ${d.seriesId === s.id ? 'selected' : ''}>${s.code} · ${s.title}</option>
+                    <option value="${escapeHtml(s.id)}" ${d.seriesId === s.id ? 'selected' : ''}>${escapeHtml(s.code)} · ${escapeHtml(s.title)}</option>
                   `).join('')}
                 </select>
               </div>
@@ -1767,7 +1806,7 @@
                 <label class="block font-mono text-[9px] tracking-[0.18em] text-white/60 mb-1.5">키워드 태그 (쉼표 또는 # 구분)</label>
                 <input
                   type="text"
-                  value="${d.tags.replace(/"/g, '&quot;')}"
+                  value="${escapeHtml(d.tags)}"
                   oninput="updateDraftField('tags', this.value)"
                   placeholder="#건축적시학 #투명성 #정오"
                   class="w-full bg-obsidianSoft border border-white/20 px-3.5 py-2.5 text-xs text-canvas placeholder-white/30 focus:outline-none focus:border-bronze"
@@ -1779,21 +1818,21 @@
                   <div class="font-mono text-[9px] tracking-[0.2em] text-bronze uppercase">비평 대상 서지 정보 (CRITICAL DOSSIER)</div>
                   <input
                     type="text"
-                    value="${d.targetWork.replace(/"/g, '&quot;')}"
+                    value="${escapeHtml(d.targetWork)}"
                     oninput="updateDraftField('targetWork', this.value)"
                     placeholder="대상 작품명 (예: 김연수, 『소설가의 일』)"
                     class="w-full bg-obsidian border border-white/20 px-3 py-2 text-xs text-canvas placeholder-white/30 focus:outline-none"
                   />
                   <input
                     type="text"
-                    value="${d.targetAuthor.replace(/"/g, '&quot;')}"
+                    value="${escapeHtml(d.targetAuthor)}"
                     oninput="updateDraftField('targetAuthor', this.value)"
                     placeholder="대상 저자 / 창작자"
                     class="w-full bg-obsidian border border-white/20 px-3 py-2 text-xs text-canvas placeholder-white/30 focus:outline-none"
                   />
                   <input
                     type="text"
-                    value="${d.targetEdition.replace(/"/g, '&quot;')}"
+                    value="${escapeHtml(d.targetEdition)}"
                     oninput="updateDraftField('targetEdition', this.value)"
                     placeholder="출판사 / 발표 연도"
                     class="w-full bg-obsidian border border-white/20 px-3 py-2 text-xs text-canvas placeholder-white/30 focus:outline-none"
@@ -1805,7 +1844,7 @@
                 <label class="block font-mono text-[9px] tracking-[0.18em] text-white/60 mb-1.5">판형 후기 / 콜로폰 (COLOPHON)</label>
                 <input
                   type="text"
-                  value="${d.metaNote.replace(/"/g, '&quot;')}"
+                  value="${escapeHtml(d.metaNote)}"
                   oninput="updateDraftField('metaNote', this.value)"
                   placeholder="작품에 관한 짧은 작업 노트 (선택)"
                   class="w-full bg-obsidianSoft border border-white/20 px-3.5 py-2.5 text-xs text-canvas placeholder-white/30 focus:outline-none focus:border-bronze"
@@ -1824,7 +1863,7 @@
                 <span class="${accent.textClass} font-medium">MANUSCRIPT CANVAS · ${d.category}</span>
               </div>
               <div class="font-mono text-[10px] text-muted">
-                ${d.statusNotice || '집필 후 우측 하단 버튼으로 아카이브에 영구 게시됩니다.'}
+                ${escapeHtml(d.statusNotice || '저장하면 이 브라우저에서만 볼 수 있습니다. 다른 방문자에게 공개하려면 GitHub에 변경 내용을 푸시해야 합니다.')}
               </div>
             </div>
 
@@ -1836,7 +1875,7 @@
                 </label>
                 <input
                   type="text"
-                  value="${d.title.replace(/"/g, '&quot;')}"
+                  value="${escapeHtml(d.title)}"
                   oninput="updateDraftField('title', this.value)"
                   placeholder="작품의 제목을 입력하세요..."
                   class="w-full bg-transparent border-b border-mullionStrong focus:border-obsidian py-3 font-display text-3xl sm:text-4xl text-ink placeholder-bronze/50 focus:outline-none"
@@ -1852,7 +1891,7 @@
                   oninput="updateDraftField('excerpt', this.value)"
                   placeholder="비워두면 본문의 첫 두 줄이 자동으로 발췌됩니다..."
                   class="w-full bg-vitrine/80 backdrop-blur-sm border border-mullion focus:border-obsidian p-4 text-sm text-muted font-light leading-relaxed placeholder-bronze/50 focus:outline-none"
-                >${d.excerpt}</textarea>
+                >${escapeHtml(d.excerpt)}</textarea>
               </div>
 
               <div class="flex-1 flex flex-col">
@@ -1862,9 +1901,9 @@
                 <textarea
                   rows="16"
                   oninput="updateDraftField('body', this.value)"
-                  placeholder="${bodyPlaceholder}"
+                  placeholder="${escapeHtml(bodyPlaceholder)}"
                   class="w-full flex-1 min-h-[360px] bg-vitrine/85 backdrop-blur-md border border-mullion border-l-2 ${accent.borderClass} focus:border-obsidian p-6 sm:p-8 ${d.category === '시' ? 'font-serif leading-[2.2]' : 'font-serif leading-[2.0]'} text-base text-ink placeholder-bronze/50 focus:outline-none"
-                >${d.body}</textarea>
+                >${escapeHtml(d.body)}</textarea>
               </div>
             </div>
 
@@ -1883,7 +1922,7 @@
                 ${d.isGeneratingArt ? 'disabled' : ''}
                 class="px-8 py-4 bg-obsidian hover:bg-crimson text-canvas font-mono text-[11px] tracking-[0.24em] uppercase hydraulic-transition flex items-center justify-center space-x-3 disabled:opacity-50"
               >
-                <span>PUBLISH TO ARCHIVE · 아카이브에 게시</span>
+                <span>SAVE TO THIS BROWSER · 이 브라우저에 저장</span>
                 <span>→</span>
               </button>
             </div>
@@ -1919,15 +1958,15 @@
                     <div>
                       <div class="flex items-center space-x-2.5 font-mono text-[10px] tracking-[0.22em] font-medium mb-2 ${accent.textClass}">
                         <span class="w-1.5 h-1.5 ${accent.swatchClass} inline-block"></span>
-                        <span>${series.code}</span>
+                        <span>${escapeHtml(series.code)}</span>
                       </div>
-                      <div class="font-mono text-[9px] tracking-[0.2em] text-bronze mb-5">${series.category}</div>
-                      <h2 class="font-display text-2xl font-normal text-ink tracking-tight mb-4 leading-snug">${series.title}</h2>
-                      <p class="text-xs md:text-sm text-muted font-light leading-[1.85]">${series.description}</p>
+                      <div class="font-mono text-[9px] tracking-[0.2em] text-bronze mb-5">${escapeHtml(series.category)}</div>
+                      <h2 class="font-display text-2xl font-normal text-ink tracking-tight mb-4 leading-snug">${escapeHtml(series.title)}</h2>
+                      <p class="text-xs md:text-sm text-muted font-light leading-[1.85]">${escapeHtml(series.description)}</p>
                     </div>
                     <div class="mt-10 pt-5 border-t border-mullion flex items-center justify-between font-mono text-[10px] tracking-[0.18em] text-bronze">
-                      <span>${series.period}</span>
-                      <button onclick="navigateTo('archive', { category: 'ALL', seriesId: '${series.id}' })" class="${accent.textClass} font-medium hover:underline">
+                      <span>${escapeHtml(series.period)}</span>
+                      <button onclick="navigateTo('archive', { category: 'ALL', seriesId: ${jsStringAttribute(series.id)} })" class="${accent.textClass} font-medium hover:underline">
                         INDEX (${String(items.length).padStart(2, '0')}) →
                       </button>
                     </div>
@@ -1936,10 +1975,10 @@
                   <!-- 우측 65% 수록 작품 슬롯 -->
                   <div class="w-full lg:w-[65%] divide-y divide-mullion bg-canvas">
                     ${items.map(item => `
-                      <div onclick="openPost('${item.id}')" style="--accent-color: ${accent.hex};" class="gallery-vitrine px-6 md:px-14 py-8 flex items-center justify-between cursor-pointer group">
+                      <div onclick="openPost(${jsStringAttribute(item.id)})" style="--accent-color: ${accent.hex};" class="gallery-vitrine px-6 md:px-14 py-8 flex items-center justify-between cursor-pointer group">
                         <div>
-                          <div class="font-mono text-[10px] tracking-[0.2em] text-bronze mb-1.5">FOLIO ${item.roman} · ${item.date}</div>
-                          <div class="vitrine-title font-display text-xl md:text-2xl text-ink">${item.title}</div>
+                          <div class="font-mono text-[10px] tracking-[0.2em] text-bronze mb-1.5">FOLIO ${escapeHtml(item.roman)} · ${escapeHtml(item.date)}</div>
+                          <div class="vitrine-title font-display text-xl md:text-2xl text-ink">${escapeHtml(item.title)}</div>
                         </div>
                         <span class="font-mono text-[10px] tracking-[0.2em] text-bronze group-hover:${accent.textClass} hydraulic-transition">READ →</span>
                       </div>
@@ -2048,6 +2087,7 @@
     // =========================================================================
     function render() {
       const root = document.getElementById('appRoot');
+      let viewHtml;
 
       // 상단 내비게이션 활성 탭 표시 업데이트 (옵시디언 + 크림슨 언더라인)
       document.querySelectorAll('.nav-btn').forEach(btn => {
@@ -2070,26 +2110,28 @@
       // 현재 뷰 렌더링
       switch (state.view) {
         case 'index':
-          root.innerHTML = renderIndexView();
+          viewHtml = renderIndexView();
           break;
         case 'archive':
-          root.innerHTML = renderArchiveView();
+          viewHtml = renderArchiveView();
           break;
         case 'series':
-          root.innerHTML = renderSeriesView();
+          viewHtml = renderSeriesView();
           break;
         case 'about':
-          root.innerHTML = renderAboutView();
+          viewHtml = renderAboutView();
           break;
         case 'post':
-          root.innerHTML = renderPostView();
+          viewHtml = renderPostView();
           break;
         case 'write':
-          root.innerHTML = renderWriteView();
+          viewHtml = renderWriteView();
           break;
         default:
-          root.innerHTML = renderIndexView();
+          viewHtml = renderIndexView();
       }
+
+      root.innerHTML = `${storageNotice ? `<div role="alert" class="border-b border-crimson bg-crimson/5 px-6 py-3 text-sm text-ink">${escapeHtml(storageNotice)}</div>` : ''}${viewHtml}`;
     }
 
     // 초기 실행
